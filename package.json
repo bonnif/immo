@@ -1,0 +1,25 @@
+{
+  "name": "immo-la-ciotat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Veille immobilière personnelle : agrège les annonces publiques de T3 à La Ciotat.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/cli/serve.ts",
+    "collect": "node --env-file-if-exists=.env src/cli/collect.ts",
+    "test": "node --test 'test/**/*.test.ts'",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "robots-parser": "^3.1.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b3a46">
+  <title>T3 à La Ciotat</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap">
+      <h1>T3 à La Ciotat</h1>
+      <p id="criteria"></p>
+      <div class="collection">
+        <p id="status" role="status"></p>
+        <button id="refresh" type="button">Actualiser</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Listes">
+    <button type="button" data-view="matches">À voir <span></span></button>
+    <button type="button" data-view="uncertain">À vérifier <span></span></button>
+    <button type="button" data-view="favorites">Favoris <span></span></button>
+  </nav>
+
+  <main class="wrap">
+    <div class="toolbar">
+      <p id="hint"></p>
+      <label>Trier par
+        <select id="sort">
+          <option value="recent">Plus récents</option>
+          <option value="price">Prix</option>
+          <option value="pricePerMeter">Prix au m²</option>
+          <option value="surface">Surface</option>
+        </select>
+      </label>
+    </div>
+    <p id="error" class="notice" role="alert" hidden></p>
+    <ul id="properties" class="grid"></ul>
+    <p id="empty" class="notice" hidden></p>
+    <details class="sources">
+      <summary>État des sources</summary>
+      <ul id="sources"></ul>
+    </details>
+  </main>
+
+  <template id="property-card">
+    <li class="card">
+      <div class="photo">
+        <img alt="" loading="lazy" referrerpolicy="no-referrer">
+        <button type="button" class="favorite">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.9a5 5 0 0 1 7.1-7.1l.7.8.7-.8a5 5 0 0 1 7.1 7.1z"/></svg>
+        </button>
+      </div>
+      <div class="body">
+        <p class="badges"></p>
+        <p class="price"><strong></strong> <span></span></p>
+        <h2><a target="_blank" rel="noopener noreferrer"></a></h2>
+        <p class="facts"></p>
+        <p class="summary"></p>
+        <p class="links"></p>
+      </div>
+    </li>
+  </template>
+</body>
+</html>
