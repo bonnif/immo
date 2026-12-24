@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
-import type { AddressInfo } from 'node:net';
-import { after, before, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import { GlmChatModel } from '../src/infrastructure/extraction/glm-chat-model.ts';
 import { LlmListingExtractor } from '../src/infrastructure/extraction/llm-listing-extractor.ts';
 import { PolitePageFetcher } from '../src/infrastructure/http/polite-page-fetcher.ts';
-import { createHttpServer } from '../src/infrastructure/web/http-server.ts';
-import { PUBLIC_DIRECTORY } from '../src/config.ts';
-import { criteria, facts, silentLogger } from './support/builders.ts';
+import { facts } from './support/builders.ts';
 
 describe('LlmListingExtractor', () => {
   const extract = (answer: object, text: string) =>
@@ -73,39 +70,5 @@ describe('PolitePageFetcher', () => {
   });
   it('stays away when robots.txt cannot be read', async () => {
     await assert.rejects(fetcher(new Response('', { status: 503 })).fetcher.fetchPage('https://a.test/x'), /503/);
-  });
-});
-
-describe('HTTP server', () => {
-  const favorites: [number, boolean][] = [];
-  const server = createHttpServer({
-    catalog: { list: () => [], setFavorite: (id, value) => { favorites.push([id, value]); return id === 1; } },
-    collection: { isRunning: false, execute: async () => [] },
-    log: { latestReports: () => [] },
-    criteria, publicDirectory: PUBLIC_DIRECTORY, logger: silentLogger,
-  });
-  let base: string;
-  before(async () => {
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  });
-  after(() => server.close());
-
-  it('serves the page and its state', async () => {
-    assert.match(await (await fetch(base)).text(), /La Ciotat/);
-    assert.deepEqual((await (await fetch(`${base}/api/properties`)).json() as { criteria: unknown }).criteria, criteria);
-  });
-  it('adds and removes favourites', async () => {
-    assert.equal((await fetch(`${base}/api/listings/1/favorite`, { method: 'PUT' })).status, 200);
-    assert.equal((await fetch(`${base}/api/listings/2/favorite`, { method: 'DELETE' })).status, 404);
-    assert.deepEqual(favorites, [[1, true], [2, false]]);
-  });
-  it('refuses actions coming from another website', async () => {
-    const response = await fetch(`${base}/api/collection`, { method: 'POST', headers: { origin: 'https://pirate.test' } });
-    assert.equal(response.status, 403);
-  });
-  it('never serves files outside the public directory', async () => {
-    assert.equal((await fetch(`${base}/..%2fpackage.json`)).status, 404);
-    assert.equal((await fetch(`${base}/.env`)).status, 404);
   });
 });

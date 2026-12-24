@@ -1,18 +1,30 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import type { CollectionRun } from '../src/application/ports.ts';
 import type { Listing } from '../src/domain/listing.ts';
 import type { PageFetcher } from '../src/infrastructure/http/page-fetcher.ts';
-import { openDatabase } from '../src/infrastructure/persistence/sqlite-database.ts';
-import { SqliteExtractionCache } from '../src/infrastructure/persistence/sqlite-extraction-cache.ts';
+import { PostgresAdvertMemory } from '../src/infrastructure/persistence/postgres-advert-memory.ts';
 import { parseAdvertLinks, parseAdvertPage } from '../src/infrastructure/sources/page-parser.ts';
 import { StreamEstateSource } from '../src/infrastructure/sources/stream-estate-source.ts';
 import { WebsiteSource } from '../src/infrastructure/sources/website-source.ts';
 import { criteria, facts, silentLogger } from './support/builders.ts';
+import { emptyDatabase } from './support/database.ts';
 
 const SITE = 'https://agence.test';
 const website = { name: 'Agence', pageUrl: (page: number) => `${SITE}/liste/${page}`, advertPath: /^\/bien\// };
 
-function websiteSource(pages: Record<string, string | null>) {
+function recordRun(deadline = new Date(Date.now() + 60_000)) {
+  const seen: string[] = [];
+  const listings: Listing[] = [];
+  const run: CollectionRun = {
+    deadline,
+    onSeen: async (urls) => { seen.push(...urls); },
+    onListing: async (item) => { listings.push(item); },
+  };
+  return { run, seen, listings };
+}
+
+async function websiteSource(pages: Record<string, string | null>) {
   const extracted: string[] = [];
   const fetcher: PageFetcher = {
     fetchPage: async (url) => {
@@ -22,8 +34,8 @@ function websiteSource(pages: Record<string, string | null>) {
     },
   };
   const extractor = { extract: async (text: string) => { extracted.push(text); return facts(); } };
-  const cache = new SqliteExtractionCache(openDatabase(':memory:'));
-  return { extracted, source: new WebsiteSource(website, { fetcher, extractor, cache, logger: silentLogger, rooms: 3 }) };
+  const memory = new PostgresAdvertMemory(await emptyDatabase());
+  return { extracted, memory, source: new WebsiteSource(website, { fetcher, extractor, cache: memory, history: memory, logger: silentLogger, rooms: 3 }) };
 }
 
 describe('page parser', () => {
@@ -52,19 +64,37 @@ describe('WebsiteSource', () => {
   };
 
   it('follows the pages, skips other room counts and reuses past extractions', async () => {
-    const { source, extracted } = websiteSource(pages);
-    const urls: string[] = [];
-    assert.deepEqual(await source.collect(({ url }) => urls.push(url)), { isExhaustive: true });
-    assert.deepEqual(urls, [`${SITE}/bien/a`, `${SITE}/bien/c`]);
-    await source.collect(() => {});
+    const { source, extracted } = await websiteSource(pages);
+    const { run, listings } = recordRun();
+    assert.deepEqual(await source.collect(run), { isExhaustive: true });
+    assert.deepEqual(listings.map(({ url }) => url), [`${SITE}/bien/a`, `${SITE}/bien/c`]);
+    await source.collect(run);
     assert.equal(extracted.length, 2);
   });
-  it('is not exhaustive when an advert could not be read', async () => {
+  it('still reports an advert as online when it could not be read', async () => {
     const { '/bien/c': _, ...withoutC } = pages;
-    assert.deepEqual(await websiteSource(withoutC).source.collect(() => {}), { isExhaustive: false });
+    const { source } = await websiteSource(withoutC);
+    const { run, seen, listings } = recordRun();
+    assert.deepEqual(await source.collect(run), { isExhaustive: true });
+    assert.equal(listings.length, 1);
+    assert.equal(seen.length, 2);
+  });
+  it('reports every advert as online but reads none past the deadline', async () => {
+    const { source, extracted } = await websiteSource(pages);
+    const { run, seen } = recordRun(new Date(0));
+    await source.collect(run);
+    assert.equal(seen.length, 2);
+    assert.equal(extracted.length, 0);
+  });
+  it('starts with adverts never read, then the least recently read', async () => {
+    const { memory } = await websiteSource(pages);
+    await memory.markRead('recent', new Date(2_000));
+    await memory.markRead('old', new Date(1_000));
+    assert.deepEqual(await memory.sortByUrgency(['recent', 'old', 'new']), ['new', 'old', 'recent']);
   });
   it('fails loudly when the result page lists nothing', async () => {
-    await assert.rejects(websiteSource({ '/liste/1': '<p>Nouveau site</p>' }).source.collect(() => {}), /aucune annonce/);
+    const { source } = await websiteSource({ '/liste/1': '<p>Nouveau site</p>' });
+    await assert.rejects(source.collect(recordRun().run), /aucune annonce/);
   });
 });
 
@@ -78,14 +108,14 @@ describe('StreamEstateSource', () => {
         { room: 3, adverts: [] },
       ] });
     };
-    const source = new StreamEstateSource({ apiKey: 'k', criteria, lastSuccess: () => lastSuccess, fetch: fakeFetch as typeof fetch });
+    const source = new StreamEstateSource({ apiKey: 'k', criteria, lastSuccess: async () => lastSuccess, fetch: fakeFetch as typeof fetch });
     return { source, requests };
   }
 
   it('maps properties and sends the criteria to the API', async () => {
     const { source, requests } = streamEstate(null);
-    const listings: Listing[] = [];
-    assert.deepEqual(await source.collect((item) => listings.push(item)), { isExhaustive: true });
+    const { run, listings } = recordRun();
+    assert.deepEqual(await source.collect(run), { isExhaustive: true });
     assert.equal(listings.length, 1);
     assert.equal(listings[0]?.hasBalcony, true);
     assert.equal(listings[0]?.hasTerrace, null);
@@ -93,7 +123,7 @@ describe('StreamEstateSource', () => {
   });
   it('only asks for changes after a first success, to limit the bill', async () => {
     const { source, requests } = streamEstate(new Date(0));
-    assert.deepEqual(await source.collect(() => {}), { isExhaustive: false });
+    assert.deepEqual(await source.collect(recordRun().run), { isExhaustive: false });
     assert.equal(requests[0]?.searchParams.get('fromUpdatedAt'), '1970-01-01T00:00:00.000Z');
   });
 });

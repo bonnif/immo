@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { CollectionOutcome, ExtractionCache, ListingExtractor, ListingSource, Logger } from '../../application/ports.ts';
+import type { CollectionOutcome, CollectionRun, ExtractionCache, ListingExtractor, ListingSource, Logger, ReadingHistory } from '../../application/ports.ts';
 import type { Listing, PropertyFacts } from '../../domain/listing.ts';
 import type { PageFetcher } from '../http/page-fetcher.ts';
 import { parseAdvertLinks, parseAdvertPage } from './page-parser.ts';
@@ -9,6 +9,7 @@ export interface WebsiteSourceDependencies {
   readonly fetcher: PageFetcher;
   readonly extractor: ListingExtractor;
   readonly cache: ExtractionCache;
+  readonly history: ReadingHistory;
   readonly logger: Logger;
   readonly rooms: number;
 }
@@ -29,20 +30,26 @@ export class WebsiteSource implements ListingSource {
     return this.#website.name;
   }
 
-  async collect(onListing: (listing: Listing) => void): Promise<CollectionOutcome> {
+  async collect({ deadline, onSeen, onListing }: CollectionRun): Promise<CollectionOutcome> {
+    const { history } = this.#dependencies;
     const { urls, reachedEnd } = await this.#findAdverts();
+    await onSeen(urls);
+    let attempts = 0;
     let failures = 0;
-    for (const url of urls) {
+    for (const url of await history.sortByUrgency(urls)) {
+      if (Date.now() >= deadline.getTime()) break;
+      attempts += 1;
+      await history.markRead(url, new Date());
       try {
         const listing = await this.#readAdvert(url);
-        if (listing) onListing(listing);
+        if (listing) await onListing(listing);
       } catch (error) {
         failures += 1;
         this.#dependencies.logger.warn(`${this.name} : annonce ignorée, ${(error as Error).message}`);
       }
     }
-    if (urls.length > 0 && failures === urls.length) throw new Error('aucune annonce n’a pu être lue');
-    return { isExhaustive: reachedEnd && failures === 0 };
+    if (attempts > 0 && failures === attempts) throw new Error('aucune annonce n’a pu être lue');
+    return { isExhaustive: reachedEnd };
   }
 
   async #findAdverts(): Promise<{ urls: string[]; reachedEnd: boolean }> {
@@ -76,10 +83,10 @@ export class WebsiteSource implements ListingSource {
   async #factsOf(url: string, text: string): Promise<PropertyFacts> {
     const { cache, extractor } = this.#dependencies;
     const fingerprint = createHash('sha256').update(text).digest('hex');
-    const cached = cache.find(url, fingerprint);
+    const cached = await cache.find(url, fingerprint);
     if (cached) return cached;
     const facts = await extractor.extract(text);
-    cache.store(url, fingerprint, facts);
+    await cache.store(url, fingerprint, facts);
     return facts;
   }
 }

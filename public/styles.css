@@ -29,8 +29,18 @@ a { color: var(--link); }
 #criteria { margin-top: 6px; color: #c5dce2; }
 .collection { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
 #status { font-size: .9rem; color: #c5dce2; }
-#refresh { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--crane); color: #2a2000; font-weight: 600; }
+.primary { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--crane); color: #2a2000; font-weight: 600; }
 #refresh:disabled { opacity: .6; cursor: progress; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.login { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; overflow: auto; background: var(--sea); }
+.login form { position: relative; display: grid; gap: 12px; width: min(100%, 380px); padding: 28px 24px; border-radius: var(--radius); background: var(--surface); }
+.login h1 { font-size: 1.6rem; line-height: 1.15; }
+.login label { font-weight: 600; }
+.login input[type="password"] { min-height: 48px; padding: 0 14px; border: 1px solid var(--muted); border-radius: 10px; background: var(--page); color: inherit; font: inherit; font-size: 1rem; }
+.login p { color: var(--muted); font-size: .9rem; }
+.login .login-error { color: light-dark(#b3261e, #ff9c94); }
+.logout { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); text-decoration: underline; }
 
 /* On a phone the lists sit under the thumb; on wider screens they move below the header. */
 .tabs {
