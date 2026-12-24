@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { CollectionOutcome, ListingSource } from '../../application/ports.ts';
+import type { CollectionOutcome, CollectionRun, ListingSource } from '../../application/ports.ts';
 import type { Listing } from '../../domain/listing.ts';
 import type { SearchCriteria } from '../../domain/search-criteria.ts';
 
@@ -43,7 +43,7 @@ export interface StreamEstateOptions {
   readonly apiKey: string;
   readonly criteria: SearchCriteria;
   /** Billed per item: after the first run, only what changed since then is requested. */
-  readonly lastSuccess: () => Date | null;
+  readonly lastSuccess: () => Promise<Date | null>;
   readonly fetch?: typeof fetch;
 }
 
@@ -58,11 +58,11 @@ export class StreamEstateSource implements ListingSource {
     this.#fetch = options.fetch ?? fetch;
   }
 
-  async collect(onListing: (listing: Listing) => void): Promise<CollectionOutcome> {
-    const updatedSince = this.#options.lastSuccess();
+  async collect({ onListing }: CollectionRun): Promise<CollectionOutcome> {
+    const updatedSince = await this.#options.lastSuccess();
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       const properties = await this.#fetchPage(page, updatedSince);
-      properties.flatMap((property) => this.#toListing(property) ?? []).forEach(onListing);
+      for (const listing of properties.flatMap((property) => this.#toListing(property) ?? [])) await onListing(listing);
       if (properties.length < PAGE_SIZE) return { isExhaustive: updatedSince === null };
     }
     return { isExhaustive: false };

@@ -21,25 +21,25 @@ export class PropertyCatalog {
     this.#criteria = criteria;
   }
 
-  list(): CatalogEntry[] {
-    return this.#groups()
+  async list(): Promise<CatalogEntry[]> {
+    return (await this.#groups())
       .map((group) => this.#toEntry(group))
       .filter((entry) => entry.isFavorite || (entry.isActive && entry.verdict !== 'reject'));
   }
 
   /** Applies to every advert of the property. Returns false when the listing is unknown. */
-  setFavorite(listingId: number, isFavorite: boolean): boolean {
-    const group = this.#groups().find((listings) => listings.some(({ id }) => id === listingId));
+  async setFavorite(listingId: number, isFavorite: boolean): Promise<boolean> {
+    const group = (await this.#groups()).find((listings) => listings.some(({ id }) => id === listingId));
     if (!group) return false;
-    this.#listings.setFavorite(group.map(({ id }) => id), isFavorite);
+    await this.#listings.setFavorite(group.map(({ id }) => id), isFavorite);
     return true;
   }
 
-  #groups(): PropertyGroup[] {
+  async #groups(): Promise<PropertyGroup[]> {
     const rank = { match: 0, uncertain: 1, reject: 2 } as const;
     const relevance = (listing: TrackedListing) => (listing.isActive ? 0 : 3) + rank[evaluate(listing, this.#criteria)];
     // The first listing of a group represents it, so the most relevant ones go first.
-    return groupByProperty(this.#listings.findAll().toSorted((a, b) => relevance(a) - relevance(b) || a.id - b.id));
+    return groupByProperty((await this.#listings.findAll()).toSorted((a, b) => relevance(a) - relevance(b) || a.id - b.id));
   }
 
   #toEntry(group: PropertyGroup): CatalogEntry {

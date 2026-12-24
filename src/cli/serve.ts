@@ -1,21 +1,17 @@
+import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { Hono } from 'hono';
 import { createApplication } from '../composition-root.ts';
-import { PUBLIC_DIRECTORY, readEnvironment } from '../config.ts';
-import { createHttpServer } from '../infrastructure/web/http-server.ts';
-
-const COLLECTION_INTERVAL_MS = 12 * 60 * 60 * 1_000;
-const STALENESS_CHECK_MS = 10 * 60 * 1_000;
+import { readEnvironment } from '../config.ts';
 
 const environment = readEnvironment();
-const { catalog, collection, log, criteria, logger } = createApplication(environment);
+const { createApi } = createApplication(environment);
 
-function collectIfStale(): void {
-  const latest = Math.max(0, ...log.latestReports().map(({ finishedAt }) => finishedAt.getTime()));
-  if (Date.now() - latest >= COLLECTION_INTERVAL_MS) void collection.execute();
-}
+// This process stays alive, so background work needs no special care.
+const app = new Hono()
+  .route('/', createApi(() => {}))
+  .use(serveStatic({ root: './public' }));
 
-createHttpServer({ catalog, collection, log, criteria, logger, publicDirectory: PUBLIC_DIRECTORY })
-  .listen(environment.PORT, environment.HOST, () => {
-    logger.info(`Site prêt : http://${environment.HOST}:${environment.PORT}`);
-    collectIfStale();
-    setInterval(collectIfStale, STALENESS_CHECK_MS);
-  });
+serve({ fetch: app.fetch, port: environment.PORT, hostname: '127.0.0.1' }, () => {
+  console.log(`Site prêt : http://127.0.0.1:${environment.PORT}`);
+});

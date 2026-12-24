@@ -5,21 +5,29 @@
   "description": "Veille immobilière personnelle : agrège les annonces publiques de T3 à La Ciotat.",
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env src/cli/serve.ts",
-    "collect": "node --env-file-if-exists=.env src/cli/collect.ts",
+    "start": "node --env-file=.env src/cli/serve.ts",
+    "collect": "node --env-file=.env src/cli/collect.ts",
+    "migrate": "node --env-file-if-exists=.env src/cli/migrate.ts",
     "test": "node --test 'test/**/*.test.ts'",
     "typecheck": "tsc"
   },
   "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@vercel/functions": "^4.0.8",
+    "@vercel/schedules": "^0.1.0",
     "cheerio": "^1.2.0",
+    "hono": "^5.0.5",
+    "pg": "^8.23.1",
     "robots-parser": "^3.1.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
     "typescript": "^7.1.2"
   }
 }

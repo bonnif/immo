@@ -10,16 +10,16 @@ Node.js 24 ou plus est nécessaire. Il exécute TypeScript directement, sans ét
 
 ```sh
 npm install
-cp .env.example .env   # puis renseigner GLM_API_KEY
+cp .env.example .env   # puis renseigner les valeurs
+npm run migrate        # crée les tables
 npm start              # http://127.0.0.1:4310
 ```
-
-Le serveur relance une collecte quand la dernière date de plus de 12 heures.
 
 | Commande | Effet |
 |---|---|
 | `npm run collect` | Lance une collecte sans démarrer le site |
 | `npm test` | Tests, sans accès réseau |
+| `npm run migrate` | Met à jour les tables de la base |
 | `npm run typecheck` | Vérification des types |
 
 ## Architecture
@@ -28,9 +28,10 @@ Le serveur relance une collecte quand la dernière date de plus de 12 heures.
 src/
   domain/          Règles métier pures : annonce, critères, regroupement des doublons
   application/     Cas d'usage et ports (interfaces)
-  infrastructure/  Sites web, API, LLM, SQLite, serveur HTTP
+  infrastructure/  Sites web, API, LLM, Postgres, API HTTP
   cli/             Points d'entrée
   composition-root.ts   Seul endroit où les implémentations sont choisies
+api/               Fonctions Vercel : l'API et la collecte programmée
 public/            Interface, en modules JavaScript natifs
 ```
 
@@ -50,7 +51,20 @@ Les dépendances vont toujours de l'extérieur vers le domaine.
   absent du texte est rejeté, et une page inchangée n'est jamais analysée deux fois.
 - **Trois verdicts.** Une annonce qui omet une information est classée « à vérifier », pas rejetée.
 - **Doublons visibles.** Les annonces d'un même bien sont regroupées, avec un lien vers chacune.
-- **Retrait prudent.** Une annonce n'est déclarée retirée qu'après une collecte complète de sa source.
+- **Retrait prudent.** Une annonce n'est déclarée retirée que si toutes les pages de résultats ont été lues.
+- **Collecte en temps limité.** Vercel arrête une fonction après 5 minutes. Chaque passage lit d'abord les
+  annonces nouvelles, puis les moins récemment relues, et laisse le reste au suivant.
+- **Tests sur un vrai Postgres**, embarqué dans le processus grâce à PGlite.
+
+## Mise en ligne
+
+Le site tourne sur Vercel, avec une base Neon. Deux collectes ont lieu chaque jour, vers 7 h et 18 h.
+Les données sont protégées par un mot de passe. La session est un cookie signé, `HttpOnly`, valable un an,
+et les essais sont limités à 10 par quart d'heure et par adresse.
+
+```sh
+vercel deploy --prod
+```
 
 ## Sources
 

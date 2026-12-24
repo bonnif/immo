@@ -1,4 +1,5 @@
-import { fetchState, setFavorite, startCollection } from './api.js';
+import { fetchState, setFavorite, signOut, startCollection, UnauthorizedError } from './api.js';
+import { showLogin } from './login.js';
 import { createPropertyCard, formatEuros } from './property-card.js';
 import { selectProperties, VIEWS } from './property-lists.js';
 
@@ -15,6 +16,7 @@ async function refresh() {
   clearTimeout(pollTimer);
   await attempt(async () => {
     state = await fetchState();
+    byId('app').hidden = false;
     render();
   });
   if (state?.isCollecting) pollTimer = setTimeout(refresh, POLL_INTERVAL_MS);
@@ -25,9 +27,18 @@ async function attempt(action) {
     await action();
     byId('error').hidden = true;
   } catch (error) {
+    if (error instanceof UnauthorizedError) return leave();
+    byId('app').hidden = false;
     byId('error').textContent = `Action impossible. ${error.message}`;
     byId('error').hidden = false;
   }
+}
+
+function leave() {
+  clearTimeout(pollTimer);
+  state = null;
+  byId('app').hidden = true;
+  showLogin();
 }
 
 function toggleFavorite({ listing, isFavorite }) {
@@ -79,6 +90,12 @@ for (const tab of tabs) {
 byId('sort').addEventListener('change', () => state && render());
 byId('refresh').addEventListener('click', () => attempt(async () => {
   await startCollection();
-  await refresh();
+  state.isCollecting = true;
+  render();
+  pollTimer = setTimeout(refresh, POLL_INTERVAL_MS);
+}));
+byId('logout').addEventListener('click', () => attempt(async () => {
+  await signOut();
+  leave();
 }));
 refresh();
